@@ -24,7 +24,8 @@ export const config = {
   root: ROOT,
   dataDir: path.join(ROOT, 'data'),
   port,
-  toolUrl: env('TOOL_URL', `http://localhost:${port}`).replace(/\/$/, ''),
+  // TOOL_URL wins; otherwise use the public URL the host provides (Render sets RENDER_EXTERNAL_URL).
+  toolUrl: (env('TOOL_URL') || env('RENDER_EXTERNAL_URL') || `http://localhost:${port}`).replace(/\/+$/, ''),
   toolTitle: env('TOOL_TITLE', 'Course Catalogue'),
   sessionSecret: env('SESSION_SECRET', ''),
   mock: bool('MOCK_CANVAS'),
@@ -55,6 +56,9 @@ if (!config.sessionSecret) {
     process.exit(1);
   }
   config.sessionSecret = 'mock-mode-only-secret-do-not-use-in-production';
+}
+if (!config.mock && !config.toolUrl.startsWith('https://')) {
+  console.warn(`[warn] Tool URL is ${config.toolUrl}. Canvas needs a public https:// address: set TOOL_URL.`);
 }
 if (!config.mock && !config.canvas.token) {
   console.warn('[warn] CANVAS_API_TOKEN is empty: catalogue and enrolment calls will fail.');
