@@ -48,10 +48,11 @@ function matches(c) {
 }
 
 function card(c) {
-  const hero = el('div', {
-    class: 'hero',
-    style: c.image ? { backgroundImage: `url("${encodeURI(c.image)}")` } : { background: colourFor(c.id) },
-  },
+  // Course colour always sits underneath, so a missing or broken image still shows a coloured header.
+  const img = c.image && el('img', { src: c.image, alt: '', loading: 'lazy', decoding: 'async' });
+  if (img) img.addEventListener('error', () => img.remove());
+  const hero = el('div', { class: 'hero', style: { background: colourFor(c.id) } },
+  img,
   c.category && el('span', { class: 'tag' }, c.category),
   c.enrolled && el('span', { class: 'badge' }, 'Enrolled'));
 

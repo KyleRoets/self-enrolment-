@@ -56,14 +56,25 @@ async function mapLimit(items, limit, fn) {
 // so we list the account's courses and check each one. The result is cached.
 const allowsSelfEnrol = (c) => c && (c.self_enrollment === true || !!c.self_enrollment_code);
 
+// Canvas' built-in term, whose name is translated per account locale. Hide it on cards.
+const defaultTermNames = new Set(['default term', 'verstek-termyn', ...config.hideTermNames.map((n) => n.toLowerCase())]);
+const showTerm = (t) => (t?.name && !defaultTermNames.has(t.name.trim().toLowerCase()) ? t.name : null);
+
+// Canvas image URLs for listed courses. The browser loads them through /api/courses/:id/image,
+// because Canvas file URLs need a Canvas login that a third-party iframe doesn't carry.
+const imageSources = new Map();
+
 function shape(c, detail) {
+  const src = detail?.image_download_url || c.image_download_url || null;
+  if (src) imageSources.set(c.id, src);
+  else imageSources.delete(c.id);
   return {
     id: c.id,
     name: c.name,
     code: c.course_code,
     description: detail?.public_description || c.public_description || '',
-    image: c.image_download_url || null,
-    term: c.term?.name && c.term.name !== 'Default Term' ? c.term.name : null,
+    image: src ? `/api/courses/${c.id}/image` : null,
+    term: showTerm(c.term),
     category: c.account_name || c.subaccount_name || null,
     teachers: (c.teachers || []).map((t) => t.display_name),
     startAt: c.start_at,
@@ -73,6 +84,7 @@ function shape(c, detail) {
 }
 
 let cache = { at: 0, courses: null, pending: null };
+const imageCache = new Map(); // courseId -> { src, type, buf, at }
 
 async function loadSelfEnrolCourses() {
   const qs = new URLSearchParams([
@@ -90,7 +102,9 @@ async function loadSelfEnrolCourses() {
   const candidates = courses.filter((c) => !(config.hideConcluded && c.end_at && Date.parse(c.end_at) < now));
 
   const details = await mapLimit(candidates, 8, (c) =>
-    api(`/api/v1/courses/${c.id}?include[]=self_enrollment_code&include[]=public_description`).then((r) => r.data),
+    api(`/api/v1/courses/${c.id}?include[]=self_enrollment_code&include[]=public_description&include[]=course_image`).then(
+      (r) => r.data,
+    ),
   );
   return candidates
     .map((c, i) => (allowsSelfEnrol(details[i]) ? shape(c, details[i]) : null))
@@ -109,6 +123,30 @@ const live = {
         throw e;
       });
     return cache.pending;
+  },
+
+  /** Fetch a listed course's image with the server's token. Only courses in the catalogue are served. */
+  async courseImage(courseId) {
+    await this.listSelfEnrolCourses();
+    const src = imageSources.get(courseId);
+    if (!src) return null;
+    const hit = imageCache.get(courseId);
+    if (hit && hit.src === src && Date.now() - hit.at < 60 * 60 * 1000) return hit;
+
+    // Send the token only to Canvas itself; fetch drops it on cross-origin redirects (e.g. S3).
+    const sameOrigin = new URL(src, baseUrl).origin === new URL(baseUrl).origin;
+    const r = await fetch(new URL(src, baseUrl), { headers: sameOrigin ? { Authorization: `Bearer ${token}` } : {} });
+    const type = r.headers.get('content-type') || '';
+    if (!r.ok || !type.startsWith('image/')) {
+      console.warn(`[image] course ${courseId}: ${r.status} ${type} from ${new URL(src, baseUrl).host}`);
+      return null;
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 8 * 1024 * 1024) return null;
+    const entry = { src, type, buf, at: Date.now() };
+    imageCache.set(courseId, entry);
+    if (imageCache.size > 200) imageCache.delete(imageCache.keys().next().value);
+    return entry;
   },
 
   async enrolledCourseIds(userId) {

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { config } from './config.js';
 import {
   handleLogin, validateLaunch, issueSession, requireSession, jwks,
-  developerKeyJson, handleDynamicRegistration, escape,
+  developerKeyJson, handleDynamicRegistration, escape, ICON_PATH_64,
 } from './lti.js';
 import { canvas } from './canvas.js';
 
@@ -70,6 +70,27 @@ app.get('/api/courses', requireSession, async (req, res) => {
   }
 });
 
+// Course card images. No session needed (an <img> can't send one), but only courses that are
+// in the self-enrol catalogue are served, so this can't be used to read other Canvas files.
+app.get('/api/courses/:id/image', async (req, res) => {
+  const courseId = Number(req.params.id);
+  if (!Number.isInteger(courseId) || courseId <= 0) return res.sendStatus(400);
+  try {
+    const img = await canvas.courseImage(courseId);
+    if (!img) return res.sendStatus(404);
+    res.set({
+      'Content-Type': img.type,
+      'Cache-Control': 'public, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+    });
+    res.send(img.buf);
+  } catch (err) {
+    console.warn('[image]', err.message);
+    res.sendStatus(502);
+  }
+});
+
 app.post('/api/courses/:id/enrol', requireSession, async (req, res) => {
   const courseId = Number(req.params.id);
   if (!Number.isInteger(courseId) || courseId <= 0) return res.status(400).json({ error: 'Invalid course' });
@@ -90,6 +111,15 @@ app.post('/api/courses/:id/enrol', requireSession, async (req, res) => {
 /* ---------------- Local demo (MOCK_CANVAS=true only) ---------------- */
 if (config.mock) {
   app.get('/', (_req, res) => res.redirect('/dev/launch'));
+  // Preview of the global-nav icon in a Canvas-style menu (demo only)
+  app.get('/dev/nav-icon', (_req, res) => {
+    const item = (label, d, active) => `<div class="i${active ? ' a' : ''}"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="${d}"/></svg><span>${label}</span></div>`;
+    const cal = 'M10 12H54V54H10ZM14 24V50H50V24ZM20 30H28V36H20ZM36 30H44V36H36Z';
+    res.type('html').send(`<!doctype html><meta charset="utf-8"><title>Nav icon</title><style>
+body{margin:0;font-family:Lato,system-ui,sans-serif;background:#f5f5f5}nav{width:84px;background:#394B58;min-height:100vh;padding-top:8px}
+.i{display:flex;flex-direction:column;align-items:center;color:#fff;padding:10px 0;font-size:12px;text-align:center}.i svg{width:26px;height:26px;fill:currentColor;margin-bottom:4px}
+.a{background:#fff;color:#0374B5}</style><nav>${item('Calendar', cal)}${item('Course<br>Catalogue', ICON_PATH_64)}${item('Course<br>Catalogue', ICON_PATH_64, true)}</nav>`);
+  });
   app.get('/dev/launch', async (req, res) => {
     const ctx = { canvasUserId: String(req.query.user || '1001'), name: String(req.query.name || 'Thandi Learner') };
     renderCatalogue(res, await issueSession(ctx), ctx.name);

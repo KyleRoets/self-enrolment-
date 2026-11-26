@@ -24,6 +24,18 @@ export const urls = {
   icon: () => `${config.toolUrl}/icon.svg`,
 };
 
+// Open-book icon on a 64x64 grid. Canvas draws this path inline in the global navigation,
+// at the menu's own size and colour (white), like its built-in items. Inner shapes wind the
+// opposite way to the outer ones so they render as holes with the default fill rule.
+export const ICON_PATH_64 = [
+  'M4 12H27Q32 12 32 17V55Q32 50 27 50H4Z', //        left page (outer)
+  'M8 16V46H28V18Q28 16 26 16Z', //                  left page (hole)
+  'M60 12H37Q32 12 32 17V55Q32 50 37 50H60Z', //     right page (outer)
+  'M56 16V46H36V18Q36 16 38 16Z', //                 right page (hole)
+  'M41 24H51V28H41Z', //                             text line
+  'M41 32H51V36H41Z', //                             text line
+].join('');
+
 // Variables Canvas substitutes into the launch. $Canvas.user.id is the key one:
 // it is the Canvas user ID of whoever is logged in, so the enrolment lands on their account.
 const customFields = {
@@ -59,6 +71,7 @@ export function developerKeyJson() {
               target_link_uri: urls.launch(),
               text: config.toolTitle,
               icon_url: urls.icon(),
+              icon_svg_path_64: ICON_PATH_64,
               // 'default' keeps Canvas chrome around the tool (iframe in the content area)
               display_type: 'default',
               enabled: true,

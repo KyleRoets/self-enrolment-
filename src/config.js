@@ -46,6 +46,8 @@ export const config = {
 
   cacheMinutes: Number(env('CATALOGUE_CACHE_MINUTES', '10')),
   hideConcluded: bool('HIDE_CONCLUDED', true),
+  // Extra term names to hide on cards (Canvas' default term in your language)
+  hideTermNames: list('HIDE_TERM_NAMES'),
   addToFavourites: bool('ADD_TO_FAVOURITES'),
   notifyOnEnrol: bool('NOTIFY_ON_ENROL'),
 };
