@@ -1,0 +1,20 @@
+{
+  "name": "canvas-course-catalogue",
+  "version": "1.0.0",
+  "description": "LTI 1.3 Global Navigation tool for Canvas LMS that lists self-enrolment courses and lets learners enrol themselves.",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "MOCK_CANVAS=true node --watch src/server.js",
+    "mock": "MOCK_CANVAS=true node src/server.js",
+    "test": "PORT=3101 MOCK_CANVAS=true TOOL_URL=http://localhost:3101 CANVAS_BASE_URL=http://localhost:4555 LTI_JWKS_URL=http://localhost:4555/jwks LTI_CLIENT_ID=10000000000001 node src/server.js & SRV=$!; node test/lti-e2e.mjs; R=$?; kill $SRV; exit $R"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "jose": "^5.9.6"
+  }
+}
